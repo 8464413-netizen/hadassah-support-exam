@@ -473,20 +473,7 @@
   }
   function ensureCandidateResult() {
     const modal = $('summaryOverlay').querySelector('.modal');
-    modal.innerHTML = `
-      <h2>המבחן הסתיים</h2>
-      <p>התשובות נקלטו. לא ניתן לחזור למבחן או לשנות תשובות.</p>
-      <div class="summary-meta">
-        <div><span>שם המועמד/ת:</span> <span id="finalName"></span></div>
-        <div><span>תאריך:</span> <span id="finalDate"></span></div>
-        <div><span>זמן כולל:</span> <span id="finalTime"></span></div>
-      </div>
-      <div style="background:var(--teal-tint);padding:18px;border-radius:10px;text-align:center">
-        <div style="font-weight:700;color:var(--teal-dark);margin-bottom:8px">קוד תוצאה לשליחה למנהל המבחן</div>
-        <textarea id="resultCode" readonly dir="ltr" style="width:100%;height:115px;resize:none;padding:10px;border:1px solid var(--teal);border-radius:7px;font-family:Consolas,monospace;font-size:.78rem"></textarea>
-        <button type="button" class="btn btn-secondary" id="copyCodeBtn" style="margin-top:10px">העתק קוד</button>
-        <div id="copyStatus" style="font-size:.82rem;margin-top:6px;color:var(--teal-dark)"></div>
-      </div>`;
+    modal.innerHTML = `<h2>המבחן הושלם בהצלחה!</h2><p>התשובות שלך נשמרו במערכת ונשלחו לבדיקה. תודה על השתתפותך.</p><div class="summary-meta"><div><span>שם:</span> <span id="finalName"></span></div><div><span>תאריך:</span> <span id="finalDate"></span></div><div><span>זמן:</span> <span id="finalTime"></span></div></div>`;
   }
   async function finishExam() {
     if (finished) return;
@@ -495,7 +482,6 @@
     const answers = [];
     for (let i=1; i<=TOTAL; i++) answers.push(document.querySelector(`input[name="q${i}"]:checked`)?.value || '-');
     const data = {v:1,n:name,d:$('examDate').value,t:elapsed(),a:answers.join('')};
-    const code = 'HDEX1.' + encodePayload(data);
     if (saving) return;
     saving = true;
     try { await window.examSave(data); }
@@ -509,11 +495,6 @@
     $('finalName').textContent = name;
     $('finalDate').textContent = data.d;
     $('finalTime').textContent = formatTime(data.t);
-    $('resultCode').value = code;
-    $('copyCodeBtn').addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(code); $('copyStatus').textContent='הקוד הועתק'; }
-      catch { $('resultCode').select(); document.execCommand('copy'); $('copyStatus').textContent='הקוד הועתק'; }
-    });
     $('summaryOverlay').classList.add('open');
     history.pushState({finished:true}, '', location.href);
   }
