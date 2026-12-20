@@ -485,7 +485,7 @@
     if (saving) return;
     saving = true;
     try { await window.examSave(data); }
-    catch (e) { saving = false; alert('שמירת המבחן נכשלה. נסה שוב. ' + (e.message || '')); return; }
+    catch (e) { saving = false; console.error('Exam save failed', e); alert('שמירת המבחן נכשלה: ' + (e.code || '') + ' ' + (e.message || '')); return; }
     finished = true;
     clearInterval(timerId);
     all('input').forEach(x => x.disabled = true);
@@ -529,9 +529,16 @@ document.getElementById('enterExam').addEventListener('click',async()=>{
   const v=normalized(document.getElementById('examPhone').value);
   if(!/^05\d{8}$/.test(v)){err.textContent='יש להזין מספר נייד ישראלי תקין בן 10 ספרות';return;}
   const btn=document.getElementById('enterExam');btn.disabled=true;err.textContent='מתחבר...';
-  try {const cred=await auth.signInAnonymously();user=cred.user;phone=v;
+  try {
+    // Public phone allowlist lookup. The phone is an identifier, not verified ownership.
+    const entry=await db.collection('allowedPhones').doc(v).get();
+    if(!entry.exists || entry.data().active !== true){
+      err.textContent='מספר הטלפון אינו מורשה לביצוע המבחן. פנה למנהל המבחן.';
+      btn.disabled=false;return;
+    }
+    const cred=await auth.signInAnonymously();user=cred.user;phone=v;
     document.getElementById('examGate').remove();
-  } catch(e){err.textContent='שגיאת התחברות: '+e.message;btn.disabled=false;}
+  } catch(e){console.error('Exam login failed',e);err.textContent='שגיאת התחברות: '+e.message;btn.disabled=false;}
 });
 window.examSave=async(data)=>{
  if(!phone || !user) throw Error('לא בוצעה כניסה');
