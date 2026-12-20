@@ -542,7 +542,7 @@ document.getElementById('enterExam').addEventListener('click',async()=>{
 });
 window.examSave=async(data)=>{
  if(!phone || !user) throw Error('לא בוצעה כניסה');
- await db.collection('results').doc(user.uid).set({phone,name:data.n,date:data.d,seconds:data.t,answers:data.a,createdAt:firebase.firestore.FieldValue.serverTimestamp(),ownerUid:user.uid});
+ await db.collection('results').add({phone,name:data.n,date:data.d,seconds:data.t,answers:data.a,createdAt:firebase.firestore.FieldValue.serverTimestamp(),ownerUid:user.uid});
 };
 })();
 </script></body></html>
