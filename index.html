@@ -524,6 +524,7 @@ firebase.initializeApp(cfg);
 const auth=firebase.auth(), db=firebase.firestore();
 let phone=null, user=null;
 function normalized(v){return v.replace(/[\s-]/g,'');}
+document.getElementById('examPhone').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();document.getElementById('enterExam').click();}});
 document.getElementById('enterExam').addEventListener('click',async()=>{
   const v=normalized(document.getElementById('examPhone').value);
   if(!/^05\d{8}$/.test(v)){err.textContent='יש להזין מספר נייד ישראלי תקין בן 10 ספרות';return;}
