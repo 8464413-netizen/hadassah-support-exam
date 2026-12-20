@@ -1,11 +1,559 @@
-<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ניהול מבחנים</title><style>body{font:16px Arial;background:#eef4f8;color:#17324d;margin:0}main{max-width:1100px;margin:25px auto;padding:20px}.card{background:white;border-radius:12px;padding:22px;margin:14px 0;box-shadow:0 2px 10px #0001}input,button{padding:12px;border-radius:7px;border:1px solid #b9c9d6;margin:5px}button{background:#1769aa;color:white;cursor:pointer}table{border-collapse:collapse;width:100%}td,th{padding:10px;border-bottom:1px solid #ddd;text-align:right}tr{vertical-align:top}.scroll{overflow-x:auto}.bad{color:#b42318}.ok{color:#12805c}#details{white-space:pre-wrap} </style><script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script><script src="firebase-config.js"></script></head><body><main><h1>ניהול מבחני מרכז התמיכה</h1><section class="card" id="login"><h2>כניסת מנהל</h2><input id="email" type="email" placeholder="דוא״ל" value="8464413@gmail.com"><input id="password" type="password" placeholder="סיסמה"><button id="signIn">התחברות</button><p id="loginError" role="alert"></p></section><section class="card" id="dashboard" hidden><button id="logout">התנתקות</button><button id="refresh">רענון תוצאות</button><p id="status"></p><div class="scroll"><table><thead><tr><th>תאריך</th><th>שם</th><th>טלפון</th><th>ציון</th><th>משך</th><th>פירוט</th></tr></thead><tbody id="results"></tbody></table></div><h3>פירוט תשובות</h3><div id="details"></div></section></main><script>
-const KEY={1:'ב',2:'ב',3:'ב',4:'ב',5:'א',6:'ב',7:'ב',8:'ב',9:'ב',10:'ב',11:'ד',12:'ב',13:'ב',14:'ב',15:'ב',16:'ב',17:'ב',18:'ב',19:'ב',20:'ב'};
-const $=id=>document.getElementById(id);const cfg=window.EXAM_FIREBASE_CONFIG;
-if(cfg.apiKey.includes('PASTE_')) $('loginError').textContent='יש להגדיר apiKey בקובץ firebase-config.js';
-firebase.initializeApp(cfg);const auth=firebase.auth(),db=firebase.firestore();
-function score(a){let c=0;for(let i=1;i<=20;i++)if(a?.[i-1]===KEY[i])c++;return c;}
-async function load(){ $('status').textContent='טוען...';$('results').replaceChildren();try{const snap=await db.collection('results').orderBy('createdAt','desc').limit(500).get();snap.forEach(doc=>{const d=doc.data(),correct=score(d.answers),tr=document.createElement('tr');const vals=[d.createdAt?.toDate().toLocaleString('he-IL')||'-',d.name||'',d.phone||'',Math.round(correct/20*100)+'% ('+(correct>=14?'עובר':'לא עובר')+')',Math.floor((d.seconds||0)/60)+' דקות'];for(const v of vals){const td=document.createElement('td');td.textContent=v;tr.appendChild(td)}const td=document.createElement('td'),b=document.createElement('button');b.textContent='הצג';b.addEventListener('click',()=>{$('details').replaceChildren();const h=document.createElement('h4');h.textContent=(d.name||'')+' | '+(d.phone||'');$('details').appendChild(h);for(let i=1;i<=20;i++){const line=document.createElement('p');line.textContent='שאלה '+i+': '+(d.answers?.[i-1]||'-')+' | נכון: '+KEY[i]+' | '+(d.answers?.[i-1]===KEY[i]?'נכון':'שגוי');$('details').appendChild(line)}});td.appendChild(b);tr.appendChild(td);$('results').appendChild(tr)});$('status').textContent='מוצגות '+snap.size+' תוצאות (עד 500 אחרונות)';}catch(e){$('status').textContent='שגיאה: '+e.message}}
-$('signIn').addEventListener('click',async()=>{try{await auth.signInWithEmailAndPassword($('email').value.trim(),$('password').value)}catch(e){$('loginError').textContent=e.message}});
-$('logout').addEventListener('click',()=>auth.signOut());$('refresh').addEventListener('click',load);
-auth.onAuthStateChanged(u=>{const allowed=u&&!u.isAnonymous&&u.email==='8464413@gmail.com';$('login').hidden=!!allowed;$('dashboard').hidden=!allowed;if(allowed)load();else if(u){$('loginError').textContent='חשבון זה אינו מנהל';auth.signOut()}});
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>מבחן קבלה - נציג/ת מרכז תמיכה</title><style>  :root{
+    --paper:#F6F4EF;
+    --ink:#1E2A2C;
+    --ink-soft:#4C5B5D;
+    --line:#DEDACD;
+    --card:#FFFFFF;
+    --teal:#2E6B5E;
+    --teal-dark:#1F4A41;
+    --teal-tint:#E4EEEA;
+    --amber:#B5651D;
+    --amber-tint:#F6E9DC;
+    --red:#B23A2E;
+    --red-tint:#F7E3E0;
+    --shadow: 0 1px 2px rgba(30,42,44,0.06);
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"Segoe UI","Heebo","Arial Hebrew",Arial,sans-serif;
+    line-height:1.55;
+    min-height:100vh;
+  }
+  .wrap{ max-width:760px; margin:0 auto; padding:0 20px 80px; }
+
+  header{
+    position:sticky; top:0; z-index:20;
+    background:var(--paper);
+    border-bottom:1px solid var(--line);
+    padding:18px 0 14px;
+  }
+  header .wrap{ padding-bottom:0; }
+  h1{
+    font-size:1.5rem;
+    margin:0 0 2px;
+    font-weight:700;
+    color:var(--teal-dark);
+    letter-spacing:0.2px;
+  }
+  .subtitle{
+    margin:0 0 16px;
+    color:var(--ink-soft);
+    font-size:0.92rem;
+  }
+  .meta-row{
+    display:flex;
+    gap:14px;
+    flex-wrap:wrap;
+    margin-bottom:14px;
+  }
+  .field{
+    flex:1 1 220px;
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+  }
+  .field label{
+    font-size:0.78rem;
+    color:var(--ink-soft);
+    font-weight:600;
+  }
+  .field input{
+    font-family:inherit;
+    font-size:0.95rem;
+    padding:8px 10px;
+    border:1px solid var(--line);
+    border-radius:6px;
+    background:var(--card);
+    color:var(--ink);
+  }
+  .field input:focus{
+    outline:2px solid var(--teal);
+    outline-offset:1px;
+    border-color:var(--teal);
+  }
+
+  .status-row{
+    display:flex;
+    align-items:center;
+    gap:16px;
+    flex-wrap:wrap;
+  }
+  .timer{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-variant-numeric:tabular-nums;
+    font-size:0.95rem;
+    color:var(--teal-dark);
+    font-weight:700;
+    white-space:nowrap;
+  }
+  .timer .dot{
+    width:8px; height:8px; border-radius:50%;
+    background:var(--teal);
+    animation:pulse 1.6s infinite;
+  }
+  @keyframes pulse{
+    0%,100%{ opacity:1; }
+    50%{ opacity:0.35; }
+  }
+  .timebar-track{
+    flex:1 1 160px;
+    height:8px;
+    background:var(--teal-tint);
+    border-radius:99px;
+    overflow:hidden;
+    min-width:120px;
+  }
+  .timebar-fill{
+    height:100%;
+    width:0%;
+    background:linear-gradient(90deg, var(--teal), var(--teal-dark));
+    border-radius:99px;
+    transition:width 0.6s linear, background 0.4s ease;
+  }
+  .progress-wrap{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-top:10px;
+  }
+  .progress-track{
+    flex:1;
+    height:10px;
+    background:#EDEAE0;
+    border-radius:99px;
+    overflow:hidden;
+  }
+  .progress-fill{
+    height:100%;
+    width:0%;
+    background:var(--teal);
+    border-radius:99px;
+    transition:width 0.35s ease;
+  }
+  .progress-label{
+    font-size:0.82rem;
+    color:var(--ink-soft);
+    white-space:nowrap;
+    font-weight:600;
+  }
+
+  .section-title{
+    margin:34px 0 4px;
+    font-size:1.15rem;
+    font-weight:700;
+    color:var(--teal-dark);
+    padding-bottom:8px;
+    border-bottom:2px solid var(--teal-tint);
+  }
+  .section-hint{
+    color:var(--ink-soft);
+    font-size:0.85rem;
+    margin:0 0 18px;
+  }
+
+  .qcard{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:18px 20px;
+    margin-bottom:14px;
+    box-shadow:var(--shadow);
+    transition:border-color 0.2s ease;
+  }
+  .qcard.answered{
+    border-color:var(--teal);
+  }
+  .qnum{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:26px; height:26px;
+    border-radius:50%;
+    background:var(--teal-tint);
+    color:var(--teal-dark);
+    font-size:0.8rem;
+    font-weight:700;
+    margin-left:8px;
+  }
+  .qtext{
+    font-size:1rem;
+    font-weight:600;
+    margin:2px 0 14px;
+    display:inline;
+  }
+  .options{
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+  }
+  .opt{
+    display:flex;
+    align-items:flex-start;
+    gap:10px;
+    padding:9px 12px;
+    border:1px solid var(--line);
+    border-radius:7px;
+    cursor:pointer;
+    font-size:0.94rem;
+    transition:background 0.15s ease, border-color 0.15s ease;
+  }
+  .opt:hover{
+    background:#FAFAF6;
+    border-color:#C9C4B2;
+  }
+  .opt input{
+    accent-color:var(--teal);
+    margin-top:3px;
+    flex-shrink:0;
+  }
+  .opt.checked{
+    background:var(--teal-tint);
+    border-color:var(--teal);
+  }
+  .opt .letter{
+    font-weight:700;
+    color:var(--teal-dark);
+  }
+
+  .finish-zone{
+    margin-top:36px;
+    text-align:center;
+  }
+  .finish-btn{
+    font-family:inherit;
+    background:var(--teal-dark);
+    color:#fff;
+    border:none;
+    padding:14px 40px;
+    font-size:1.02rem;
+    font-weight:700;
+    border-radius:8px;
+    cursor:pointer;
+    transition:background 0.2s ease, transform 0.1s ease;
+  }
+  .finish-btn:hover{ background:var(--teal); }
+  .finish-btn:active{ transform:scale(0.98); }
+  .finish-note{
+    margin-top:10px;
+    font-size:0.82rem;
+    color:var(--ink-soft);
+  }
+  .noscript-warn{
+    display:none;
+    background:var(--amber-tint);
+    border:1px solid #E7C9A3;
+    color:#7A4614;
+    padding:12px 16px;
+    border-radius:8px;
+    margin:14px 0;
+    font-size:0.9rem;
+  }
+
+  .modal-overlay{
+    position:fixed; inset:0;
+    background:rgba(20,28,29,0.5);
+    display:none;
+    align-items:center;
+    justify-content:center;
+    padding:20px;
+    z-index:100;
+  }
+  .modal-overlay.open{ display:flex; }
+  .modal{
+    background:var(--card);
+    border-radius:12px;
+    max-width:560px;
+    width:100%;
+    max-height:85vh;
+    overflow-y:auto;
+    padding:26px 26px 22px;
+    box-shadow:0 12px 40px rgba(0,0,0,0.25);
+  }
+  .modal h2{
+    margin:0 0 10px;
+    font-size:1.2rem;
+    color:var(--teal-dark);
+  }
+  .modal p{
+    margin:0 0 18px;
+    color:var(--ink-soft);
+    font-size:0.95rem;
+  }
+  .modal-actions{
+    display:flex;
+    gap:10px;
+    justify-content:flex-start;
+  }
+  .btn{
+    font-family:inherit;
+    font-size:0.92rem;
+    font-weight:600;
+    padding:10px 20px;
+    border-radius:7px;
+    cursor:pointer;
+    border:1px solid transparent;
+  }
+  .btn-primary{
+    background:var(--amber);
+    color:#fff;
+  }
+  .btn-primary:hover{ background:#9C551A; }
+  .btn-secondary{
+    background:var(--card);
+    color:var(--teal-dark);
+    border-color:var(--teal);
+  }
+  .btn-secondary:hover{ background:var(--teal-tint); }
+
+  .warning-box{
+    display:flex;
+    gap:10px;
+    background:var(--amber-tint);
+    border:1px solid #E7C9A3;
+    border-radius:8px;
+    padding:12px 14px;
+    margin-bottom:18px;
+    font-size:0.9rem;
+    color:#7A4614;
+  }
+
+  .score-banner{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+    flex-wrap:wrap;
+    background:var(--teal-tint);
+    border-radius:10px;
+    padding:16px 18px;
+    margin-bottom:16px;
+  }
+  .score-banner.fail{
+    background:var(--red-tint);
+  }
+  .score-num{
+    font-size:2rem;
+    font-weight:800;
+    color:var(--teal-dark);
+    line-height:1;
+  }
+  .score-banner.fail .score-num{ color:var(--red); }
+  .score-sub{
+    font-size:0.85rem;
+    color:var(--ink-soft);
+  }
+  .score-verdict{
+    font-weight:700;
+    font-size:0.95rem;
+    color:var(--teal-dark);
+    padding:6px 14px;
+    border-radius:99px;
+    background:#fff;
+  }
+  .score-banner.fail .score-verdict{ color:var(--red); }
+
+  .summary-meta{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px 20px;
+    background:#F1EFE7;
+    border-radius:8px;
+    padding:12px 16px;
+    margin-bottom:18px;
+    font-size:0.9rem;
+  }
+  .summary-meta div span{ color:var(--ink-soft); font-weight:600; }
+  .summary-list{
+    display:flex;
+    flex-direction:column;
+    gap:0;
+  }
+  .summary-item{
+    padding:10px 0;
+    border-bottom:1px solid var(--line);
+    font-size:0.88rem;
+    display:flex;
+    gap:8px;
+    align-items:flex-start;
+  }
+  .summary-item:last-child{ border-bottom:none; }
+  .summary-icon{
+    flex-shrink:0;
+    width:20px; height:20px;
+    border-radius:50%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:0.72rem;
+    font-weight:800;
+    color:#fff;
+    margin-top:1px;
+  }
+  .summary-icon.correct{ background:var(--teal); }
+  .summary-icon.wrong{ background:var(--red); }
+  .summary-icon.empty{ background:var(--amber); }
+  .summary-body .sq{
+    font-weight:700;
+    color:var(--teal-dark);
+    display:block;
+  }
+  .summary-body .sa{ color:var(--ink); display:block; }
+  .summary-body .sa.empty{ color:var(--amber); font-style:italic; }
+  .summary-body .sa.wrong{ color:var(--red); }
+  .summary-body .correct-line{
+    color:var(--teal-dark);
+    display:block;
+    font-size:0.84rem;
+    margin-top:2px;
+  }
+  .modal-close-row{
+    margin-top:20px;
+    text-align:left;
+  }
+
+  @media (max-width:480px){
+    h1{ font-size:1.25rem; }
+    .qcard{ padding:14px 14px; }
+    .finish-btn{ width:100%; }
+  }
+</style><script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script><script src="firebase-config.js"></script></head><body><div id="examGate" dir="rtl" style="position:fixed;inset:0;background:#eef4f8;z-index:9999;display:grid;place-items:center;font-family:Arial"><div style="background:white;padding:30px;border-radius:16px;max-width:420px;width:92%;box-shadow:0 8px 28px #0002"><h2>כניסה למבחן מרכז התמיכה</h2><label for="examPhone">מספר טלפון נייד</label><input id="examPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="05XXXXXXXX" style="width:100%;padding:13px;margin:12px 0;font-size:18px;direction:ltr;border:1px solid #aaa;border-radius:8px"><button id="enterExam" style="background:#1769aa;color:white;border:0;padding:13px;width:100%;border-radius:8px;cursor:pointer">כניסה למבחן</button><p id="gateError" role="alert" style="color:#b42318"></p></div></div><header><div class="wrap"><h1>מבחן קבלה - נציג/ת מרכז תמיכה</h1><p class="subtitle">מרכז שירותי תמיכה - הדסה &middot; 20 שאלות רב-ברירה</p><div class="meta-row"><div class="field"><label for="candidateName">שם המועמד/ת</label> <input type="text" id="candidateName" placeholder="הקלד/י שם מלא"></div><div class="field"><label for="examDate">תאריך</label> <input type="date" id="examDate"></div></div><div class="status-row"><div class="timer"><span class="dot"></span> <span>זמן שחלף: <span id="timeDisplay">00:00</span></span></div><div class="timebar-track" title="זמן ביחס למשך המומלץ (כ-25 דקות)"><div class="timebar-fill" id="timebarFill"></div></div></div><div class="progress-wrap"><div class="progress-track"><div class="progress-fill" id="progressFill"></div></div><div class="progress-label"><span id="answeredCount">0</span> / 20 שאלות נענו</div></div></div></header><div class="wrap"><noscript><div class="noscript-warn" style="display:block;">הדפדפן חוסם JavaScript בקובץ זה, כך שהטיימר, ההתקדמות והסיכום לא יפעלו - ניתן עדיין לענות על השאלות. לחוויה מלאה, פתח/י את הקובץ בדפדפן Safari (ולא בתצוגה המקדימה של אפליקציית הקבצים).</div></noscript><p class="section-title">חלק א&#39; - שאלות מקצועיות</p><p class="section-hint">יש לבחור תשובה אחת נכונה בכל שאלה.</p><div id="sectionA"><div class="qcard" id="qcard-1"><div><span class="qnum">1</span><span class="qtext">מהו התפקיד העיקרי של שרת ה-DNS ברשת ארגונית?</span></div><div class="options"><label class="opt"><input type="radio" name="q1" value="א" data-text="ניהול הרשאות משתמשים"> <span class="letter">א.</span> <span>ניהול הרשאות משתמשים</span></label> <label class="opt"><input type="radio" name="q1" value="ב" data-text="תרגום שמות דומיין לכתובות IP"> <span class="letter">ב.</span> <span>תרגום שמות דומיין לכתובות IP</span></label> <label class="opt"><input type="radio" name="q1" value="ג" data-text="הקצאת כתובות IP למחשבים"> <span class="letter">ג.</span> <span>הקצאת כתובות IP למחשבים</span></label> <label class="opt"><input type="radio" name="q1" value="ד" data-text="גיבוי קבצים"> <span class="letter">ד.</span> <span>גיבוי קבצים</span></label></div></div><div class="qcard" id="qcard-2"><div><span class="qnum">2</span><span class="qtext">מהו ההבדל העיקרי בין &quot;חשבון מקומי&quot; (Local Account) לבין &quot;חשבון דומיין&quot; (Domain Account) במחשב ארגוני?</span></div><div class="options"><label class="opt"><input type="radio" name="q2" value="א" data-text="אין הבדל, שני המונחים זהים"> <span class="letter">א.</span> <span>אין הבדל, שני המונחים זהים</span></label> <label class="opt"><input type="radio" name="q2" value="ב" data-text="חשבון מקומי מאומת מול המחשב עצמו בלבד, בעוד שחשבון דומיין מאומת מול Active Directory ומאפשר גישה למשאבי הרשת"> <span class="letter">ב.</span> <span>חשבון מקומי מאומת מול המחשב עצמו בלבד, בעוד שחשבון דומיין מאומת מול Active Directory ומאפשר גישה למשאבי הרשת</span></label> <label class="opt"><input type="radio" name="q2" value="ג" data-text="חשבון מקומי מאפשר גישה לכל הארגון, וחשבון דומיין רק למחשב הבודד"> <span class="letter">ג.</span> <span>חשבון מקומי מאפשר גישה לכל הארגון, וחשבון דומיין רק למחשב הבודד</span></label> <label class="opt"><input type="radio" name="q2" value="ד" data-text="חשבון דומיין משמש רק למנהלי מערכת"> <span class="letter">ד.</span> <span>חשבון דומיין משמש רק למנהלי מערכת</span></label></div></div><div class="qcard" id="qcard-3"><div><span class="qnum">3</span><span class="qtext">מתקבלת פנייה על תקלה במערכת פנימית (Internal/ייעודית) שאינה מתועדת אצלך ואינה נתמכת רשמית על ידי מיקרוסופט. מהי הגישה המקצועית הנכונה?</span></div><div class="options"><label class="opt"><input type="radio" name="q3" value="א" data-text="לומר למשתמש שאין מה לעשות ולסגור את הקריאה"> <span class="letter">א.</span> <span>לומר למשתמש שאין מה לעשות ולסגור את הקריאה</span></label> <label class="opt"><input type="radio" name="q3" value="ב" data-text="לנסות לשחזר את הבעיה, לבדוק לוגים והרשאות בסיסיים, ובמידת הצורך לפנות לבעלי המערכת או לצוות הפיתוח הרלוונטי"> <span class="letter">ב.</span> <span>לנסות לשחזר את הבעיה, לבדוק לוגים והרשאות בסיסיים, ובמידת הצורך לפנות לבעלי המערכת או לצוות הפיתוח הרלוונטי</span></label> <label class="opt"><input type="radio" name="q3" value="ג" data-text="להפנות את הפנייה מיד לתמיכה הטכנית של מיקרוסופט"> <span class="letter">ג.</span> <span>להפנות את הפנייה מיד לתמיכה הטכנית של מיקרוסופט</span></label> <label class="opt"><input type="radio" name="q3" value="ד" data-text="להתקין מחדש את Windows במחשב המשתמש"> <span class="letter">ד.</span> <span>להתקין מחדש את Windows במחשב המשתמש</span></label></div></div><div class="qcard" id="qcard-4"><div><span class="qnum">4</span><span class="qtext">משתמש מדווח שאינו מצליח להתחבר לתיבת הדואר שלו דרך Outlook, אך מצליח להתחבר בהצלחה דרך Outlook Web App (דפדפן). מהי הסיבה הסבירה ביותר?</span></div><div class="options"><label class="opt"><input type="radio" name="q4" value="א" data-text="בעיה כללית בשרת הדואר"> <span class="letter">א.</span> <span>בעיה כללית בשרת הדואר</span></label> <label class="opt"><input type="radio" name="q4" value="ב" data-text="בעיית פרופיל או קאש מקומי בתוכנת Outlook"> <span class="letter">ב.</span> <span>בעיית פרופיל או קאש מקומי בתוכנת Outlook</span></label> <label class="opt"><input type="radio" name="q4" value="ג" data-text="הסיסמה פגה"> <span class="letter">ג.</span> <span>הסיסמה פגה</span></label> <label class="opt"><input type="radio" name="q4" value="ד" data-text="למשתמש אין הרשאה לתיבת הדואר"> <span class="letter">ד.</span> <span>למשתמש אין הרשאה לתיבת הדואר</span></label></div></div><div class="qcard" id="qcard-5"><div><span class="qnum">5</span><span class="qtext">מהי הדרך הנכונה לאפס סיסמה למשתמש באמצעות Active Directory Users and Computers?</span></div><div class="options"><label class="opt"><input type="radio" name="q5" value="א" data-text="קליק ימני על המשתמש ובחירה ב-Reset Password"> <span class="letter">א.</span> <span>קליק ימני על המשתמש ובחירה ב-Reset Password</span></label> <label class="opt"><input type="radio" name="q5" value="ב" data-text="קליק ימני על המשתמש ובחירה ב-Delete"> <span class="letter">ב.</span> <span>קליק ימני על המשתמש ובחירה ב-Delete</span></label> <label class="opt"><input type="radio" name="q5" value="ג" data-text="יש לפנות ישירות למיקרוסופט"> <span class="letter">ג.</span> <span>יש לפנות ישירות למיקרוסופט</span></label> <label class="opt"><input type="radio" name="q5" value="ד" data-text="לא ניתן לאפס סיסמה, רק המשתמש עצמו יכול"> <span class="letter">ד.</span> <span>לא ניתן לאפס סיסמה, רק המשתמש עצמו יכול</span></label></div></div><div class="qcard" id="qcard-6"><div><span class="qnum">6</span><span class="qtext">מהו ההבדל העיקרי בין זיכרון RAM לכונן אחסון (Storage)?</span></div><div class="options"><label class="opt"><input type="radio" name="q6" value="א" data-text="אין הבדל, שני המונחים זהים"> <span class="letter">א.</span> <span>אין הבדל, שני המונחים זהים</span></label> <label class="opt"><input type="radio" name="q6" value="ב" data-text="RAM הוא זיכרון זמני שנמחק בכיבוי המחשב, בעוד שאחסון שומר מידע לצמיתות"> <span class="letter">ב.</span> <span>RAM הוא זיכרון זמני שנמחק בכיבוי המחשב, בעוד שאחסון שומר מידע לצמיתות</span></label> <label class="opt"><input type="radio" name="q6" value="ג" data-text="RAM משמש לאחסון קבוע ואחסון משמש לעיבוד נתונים"> <span class="letter">ג.</span> <span>RAM משמש לאחסון קבוע ואחסון משמש לעיבוד נתונים</span></label> <label class="opt"><input type="radio" name="q6" value="ד" data-text="RAM תמיד גדול יותר מנפח האחסון"> <span class="letter">ד.</span> <span>RAM תמיד גדול יותר מנפח האחסון</span></label></div></div><div class="qcard" id="qcard-7"><div><span class="qnum">7</span><span class="qtext">משתמש מתקשר ומדווח שהמדפסת הרשתית במחלקתו &quot;לא מגיבה&quot;. מהי הפעולה הראשונה שתבצע?</span></div><div class="options"><label class="opt"><input type="radio" name="q7" value="א" data-text="להזמין טכנאי חיצוני באופן מיידי"> <span class="letter">א.</span> <span>להזמין טכנאי חיצוני באופן מיידי</span></label> <label class="opt"><input type="radio" name="q7" value="ב" data-text="לבדוק שהמדפסת דולקת ומחוברת לרשת, ולבחון את תור ההדפסה"> <span class="letter">ב.</span> <span>לבדוק שהמדפסת דולקת ומחוברת לרשת, ולבחון את תור ההדפסה</span></label> <label class="opt"><input type="radio" name="q7" value="ג" data-text="להתקין מחדש את מערכת ההפעלה במחשב"> <span class="letter">ג.</span> <span>להתקין מחדש את מערכת ההפעלה במחשב</span></label> <label class="opt"><input type="radio" name="q7" value="ד" data-text="להנחות את המשתמש לרכוש מדפסת חדשה"> <span class="letter">ד.</span> <span>להנחות את המשתמש לרכוש מדפסת חדשה</span></label></div></div><div class="qcard" id="qcard-8"><div><span class="qnum">8</span><span class="qtext">מהי מטרתו העיקרית של אימות דו-שלבי (MFA - Multi-Factor Authentication) בסביבת Microsoft 365?</span></div><div class="options"><label class="opt"><input type="radio" name="q8" value="א" data-text="להאיץ את מהירות ההתחברות למערכת"> <span class="letter">א.</span> <span>להאיץ את מהירות ההתחברות למערכת</span></label> <label class="opt"><input type="radio" name="q8" value="ב" data-text="להוסיף שכבת אבטחה נוספת מעבר לסיסמה בלבד, על ידי דרישת אימות נוסף (כגון קוד או אפליקציה)"> <span class="letter">ב.</span> <span>להוסיף שכבת אבטחה נוספת מעבר לסיסמה בלבד, על ידי דרישת אימות נוסף (כגון קוד או אפליקציה)</span></label> <label class="opt"><input type="radio" name="q8" value="ג" data-text="לאפשר למשתמש לשנות את שם המשתמש שלו"> <span class="letter">ג.</span> <span>לאפשר למשתמש לשנות את שם המשתמש שלו</span></label> <label class="opt"><input type="radio" name="q8" value="ד" data-text="להחליף לחלוטין את הצורך בסיסמה"> <span class="letter">ד.</span> <span>להחליף לחלוטין את הצורך בסיסמה</span></label></div></div><div class="qcard" id="qcard-9"><div><span class="qnum">9</span><span class="qtext">מהו VPN ולשם מה הוא משמש בעיקר?</span></div><div class="options"><label class="opt"><input type="radio" name="q9" value="א" data-text="תוכנה לניהול קבצים"> <span class="letter">א.</span> <span>תוכנה לניהול קבצים</span></label> <label class="opt"><input type="radio" name="q9" value="ב" data-text="חיבור מוצפן ומאובטח לרשת הארגונית ממיקום מרוחק"> <span class="letter">ב.</span> <span>חיבור מוצפן ומאובטח לרשת הארגונית ממיקום מרוחק</span></label> <label class="opt"><input type="radio" name="q9" value="ג" data-text="סוג של מדפסת רשת"> <span class="letter">ג.</span> <span>סוג של מדפסת רשת</span></label> <label class="opt"><input type="radio" name="q9" value="ד" data-text="פרוטוקול לשליחת הודעות דואר אלקטרוני"> <span class="letter">ד.</span> <span>פרוטוקול לשליחת הודעות דואר אלקטרוני</span></label></div></div><div class="qcard" id="qcard-10"><div><span class="qnum">10</span><span class="qtext">בארגון המשלב מערכות מיקרוסופט (כגון AD, Exchange) לצד מערכות פנימיות ייעודיות, מהו היתרון המרכזי בשמירה על תיעוד מסודר ועדכני עבור המערכות הפנימיות?</span></div><div class="options"><label class="opt"><input type="radio" name="q10" value="א" data-text="אין צורך בתיעוד - נציג/ת תמיכה אמור/ה לזכור הכל בעל פה"> <span class="letter">א.</span> <span>אין צורך בתיעוד - נציג/ת תמיכה אמור/ה לזכור הכל בעל פה</span></label> <label class="opt"><input type="radio" name="q10" value="ב" data-text="מאפשר לנציגי תמיכה חדשים ולכלל הצוות לטפל בתקלות גם במערכות שאינן נתמכות רשמית על ידי מיקרוסופט"> <span class="letter">ב.</span> <span>מאפשר לנציגי תמיכה חדשים ולכלל הצוות לטפל בתקלות גם במערכות שאינן נתמכות רשמית על ידי מיקרוסופט</span></label> <label class="opt"><input type="radio" name="q10" value="ג" data-text="תיעוד נדרש רק עבור מערכות מיקרוסופט"> <span class="letter">ג.</span> <span>תיעוד נדרש רק עבור מערכות מיקרוסופט</span></label> <label class="opt"><input type="radio" name="q10" value="ד" data-text="תיעוד מיועד רק להנהלה ואינו רלוונטי לנציגי התמיכה"> <span class="letter">ד.</span> <span>תיעוד מיועד רק להנהלה ואינו רלוונטי לנציגי התמיכה</span></label></div></div><div class="qcard" id="qcard-11"><div><span class="qnum">11</span><span class="qtext">משתמש מדווח שהמחשב שלו &quot;איטי מאוד&quot;. איזה מהכלים/הפעולות הבאים אינו רלוונטי כבדיקה ראשונית?</span></div><div class="options"><label class="opt"><input type="radio" name="q11" value="א" data-text="בדיקת עומס מעבד וזיכרון ב-Task Manager"> <span class="letter">א.</span> <span>בדיקת עומס מעבד וזיכרון ב-Task Manager</span></label> <label class="opt"><input type="radio" name="q11" value="ב" data-text="בדיקת מקום פנוי בכונן הדיסק"> <span class="letter">ב.</span> <span>בדיקת מקום פנוי בכונן הדיסק</span></label> <label class="opt"><input type="radio" name="q11" value="ג" data-text="בדיקה האם יש עדכוני Windows תקועים"> <span class="letter">ג.</span> <span>בדיקה האם יש עדכוני Windows תקועים</span></label> <label class="opt"><input type="radio" name="q11" value="ד" data-text="עיצוב מחדש (פורמט) מיידי של הדיסק"> <span class="letter">ד.</span> <span>עיצוב מחדש (פורמט) מיידי של הדיסק</span></label></div></div><div class="qcard" id="qcard-12"><div><span class="qnum">12</span><span class="qtext">מה משמעות קוד השגיאה &quot;404&quot; בדפדפן אינטרנט?</span></div><div class="options"><label class="opt"><input type="radio" name="q12" value="א" data-text="שגיאת שרת פנימית"> <span class="letter">א.</span> <span>שגיאת שרת פנימית</span></label> <label class="opt"><input type="radio" name="q12" value="ב" data-text="הדף המבוקש לא נמצא"> <span class="letter">ב.</span> <span>הדף המבוקש לא נמצא</span></label> <label class="opt"><input type="radio" name="q12" value="ג" data-text="אין הרשאה לגישה לדף"> <span class="letter">ג.</span> <span>אין הרשאה לגישה לדף</span></label> <label class="opt"><input type="radio" name="q12" value="ד" data-text="הדפדפן אינו נתמך"> <span class="letter">ד.</span> <span>הדפדפן אינו נתמך</span></label></div></div><div class="qcard" id="qcard-13"><div><span class="qnum">13</span><span class="qtext">מהו תפקידה העיקרי של מדיניות קבוצתית (Group Policy - GPO) ב-Active Directory?</span></div><div class="options"><label class="opt"><input type="radio" name="q13" value="א" data-text="הצפנת קבצים בשרת בלבד"> <span class="letter">א.</span> <span>הצפנת קבצים בשרת בלבד</span></label> <label class="opt"><input type="radio" name="q13" value="ב" data-text="הגדרה וניהול מרוכזים של מדיניות, הרשאות והגדרות עבור משתמשים ומחשבים בדומיין"> <span class="letter">ב.</span> <span>הגדרה וניהול מרוכזים של מדיניות, הרשאות והגדרות עבור משתמשים ומחשבים בדומיין</span></label> <label class="opt"><input type="radio" name="q13" value="ג" data-text="ניטור תעבורת רשת בזמן אמת"> <span class="letter">ג.</span> <span>ניטור תעבורת רשת בזמן אמת</span></label> <label class="opt"><input type="radio" name="q13" value="ד" data-text="גיבוי אוטומטי של תיקיות משתמשים בלבד"> <span class="letter">ד.</span> <span>גיבוי אוטומטי של תיקיות משתמשים בלבד</span></label></div></div><div class="qcard" id="qcard-14"><div><span class="qnum">14</span><span class="qtext">משתמש מדווח שהוא מחובר לרשת הארגונית, ומצליח לגשת לתיקיות רשת (File Server) ולדואר האלקטרוני - אך אינו מצליח להתחבר למערכת הפנימית הייעודית של הארגון. מהי הגישה האבחונית הנכונה ביותר?</span></div><div class="options"><label class="opt"><input type="radio" name="q14" value="א" data-text="מכיוון שהוא מצליח לגשת ל-AD ולדואר, הבעיה בהכרח בכרטיס הרשת שלו"> <span class="letter">א.</span> <span>מכיוון שהוא מצליח לגשת ל-AD ולדואר, הבעיה בהכרח בכרטיס הרשת שלו</span></label> <label class="opt"><input type="radio" name="q14" value="ב" data-text="לבדוק הרשאות ספציפיות של המשתמש במערכת הפנימית עצמה (המנוהלות לעיתים בנפרד מ-AD), ולוודא שהשירות/השרת של המערכת הפנימית פעיל"> <span class="letter">ב.</span> <span>לבדוק הרשאות ספציפיות של המשתמש במערכת הפנימית עצמה (המנוהלות לעיתים בנפרד מ-AD), ולוודא שהשירות/השרת של המערכת הפנימית פעיל</span></label> <label class="opt"><input type="radio" name="q14" value="ג" data-text="להורות למשתמש להתקין מחדש את Windows"> <span class="letter">ג.</span> <span>להורות למשתמש להתקין מחדש את Windows</span></label> <label class="opt"><input type="radio" name="q14" value="ד" data-text="הבעיה בוודאות נובעת משרת ה-DNS הארגוני"> <span class="letter">ד.</span> <span>הבעיה בוודאות נובעת משרת ה-DNS הארגוני</span></label></div></div><div class="qcard" id="qcard-15"><div><span class="qnum">15</span><span class="qtext">משתמש מבקש להוסיף חשבון דואר נוסף (Shared Mailbox) שיוצג לצדו בתיבת ה-Outlook שלו, כך שיוכל לראות ולשלוח ממנו הודעות. מהו התנאי הבסיסי הנדרש לכך?</span></div><div class="options"><label class="opt"><input type="radio" name="q15" value="א" data-text="למשתמש חייבות להיות הרשאות מנהל (Administrator) על המחשב"> <span class="letter">א.</span> <span>למשתמש חייבות להיות הרשאות מנהל (Administrator) על המחשב</span></label> <label class="opt"><input type="radio" name="q15" value="ב" data-text="יש להעניק למשתמש הרשאות מתאימות לתיבה המשותפת, ולאחר מכן להוסיף אותה בהגדרות חשבון ה-Outlook"> <span class="letter">ב.</span> <span>יש להעניק למשתמש הרשאות מתאימות לתיבה המשותפת, ולאחר מכן להוסיף אותה בהגדרות חשבון ה-Outlook</span></label> <label class="opt"><input type="radio" name="q15" value="ג" data-text="יש ליצור עבורו חשבון Windows חדש ונפרד"> <span class="letter">ג.</span> <span>יש ליצור עבורו חשבון Windows חדש ונפרד</span></label> <label class="opt"><input type="radio" name="q15" value="ד" data-text="לא ניתן להציג יותר מתיבת דואר אחת באותו Outlook"> <span class="letter">ד.</span> <span>לא ניתן להציג יותר מתיבת דואר אחת באותו Outlook</span></label></div></div><div class="qcard" id="qcard-16"><div><span class="qnum">16</span><span class="qtext">מהו תפקידה העיקרי של מערכת Active Directory (AD) בארגון?</span></div><div class="options"><label class="opt"><input type="radio" name="q16" value="א" data-text="תוכנת עריכת תמונות"> <span class="letter">א.</span> <span>תוכנת עריכת תמונות</span></label> <label class="opt"><input type="radio" name="q16" value="ב" data-text="מסד נתונים מרכזי לניהול משתמשים, מחשבים והרשאות ברשת הארגונית"> <span class="letter">ב.</span> <span>מסד נתונים מרכזי לניהול משתמשים, מחשבים והרשאות ברשת הארגונית</span></label> <label class="opt"><input type="radio" name="q16" value="ג" data-text="תוכנה לניהול דואר אלקטרוני בלבד"> <span class="letter">ג.</span> <span>תוכנה לניהול דואר אלקטרוני בלבד</span></label> <label class="opt"><input type="radio" name="q16" value="ד" data-text="מערכת לניהול תשלומים וחשבוניות"> <span class="letter">ד.</span> <span>מערכת לניהול תשלומים וחשבוניות</span></label></div></div></div><p class="section-title">חלק ב&#39; - שאלות שירותיות</p><p class="section-hint">יש לבחור את התגובה הנכונה ביותר.</p><div id="sectionB"><div class="qcard" id="qcard-17"><div><span class="qnum">17</span><span class="qtext">משתמש מתקשר כשהוא כועס וצועק, כיוון שהמערכת קרסה לו באמצע עבודה חשובה. מהי הגישה הנכונה ביותר?</span></div><div class="options"><label class="opt"><input type="radio" name="q17" value="א" data-text="להעביר אותו מיד לנציג אחר"> <span class="letter">א.</span> <span>להעביר אותו מיד לנציג אחר</span></label> <label class="opt"><input type="radio" name="q17" value="ב" data-text="להקשיב בסבלנות, להביע אמפתיה, ורק לאחר מכן להתקדם לפתרון הבעיה"> <span class="letter">ב.</span> <span>להקשיב בסבלנות, להביע אמפתיה, ורק לאחר מכן להתקדם לפתרון הבעיה</span></label> <label class="opt"><input type="radio" name="q17" value="ג" data-text="להסביר לו שאין טעם לצעוק ולסיים את השיחה"> <span class="letter">ג.</span> <span>להסביר לו שאין טעם לצעוק ולסיים את השיחה</span></label> <label class="opt"><input type="radio" name="q17" value="ד" data-text="לבקש ממנו להתקשר שוב כשירגע"> <span class="letter">ד.</span> <span>לבקש ממנו להתקשר שוב כשירגע</span></label></div></div><div class="qcard" id="qcard-18"><div><span class="qnum">18</span><span class="qtext">התקבלו במקביל שתי פניות: ממנהל מחלקה שהמערכת הקריטית שלו קרסה לגמרי, וממשתמש רגיל שהעכבר שלו אינו עובד. כיצד נכון לתעדף?</span></div><div class="options"><label class="opt"><input type="radio" name="q18" value="א" data-text="תמיד לפי סדר ההגעה של הפנייה"> <span class="letter">א.</span> <span>תמיד לפי סדר ההגעה של הפנייה</span></label> <label class="opt"><input type="radio" name="q18" value="ב" data-text="לפי חומרת ההשפעה על העבודה - יש לטפל קודם בתקלה הקריטית"> <span class="letter">ב.</span> <span>לפי חומרת ההשפעה על העבודה - יש לטפל קודם בתקלה הקריטית</span></label> <label class="opt"><input type="radio" name="q18" value="ג" data-text="לפי מי שביקש בנימוס רב יותר"> <span class="letter">ג.</span> <span>לפי מי שביקש בנימוס רב יותר</span></label> <label class="opt"><input type="radio" name="q18" value="ד" data-text="להתעלם משתי הפניות עד שיפנו שוב"> <span class="letter">ד.</span> <span>להתעלם משתי הפניות עד שיפנו שוב</span></label></div></div><div class="qcard" id="qcard-19"><div><span class="qnum">19</span><span class="qtext">משתמש שאינו טכני מתקשה להבין הסבר טכני שנתת לו. מהי הפעולה הנכונה?</span></div><div class="options"><label class="opt"><input type="radio" name="q19" value="א" data-text="לחזור בדיוק על אותו הסבר, רק בקול רם יותר"> <span class="letter">א.</span> <span>לחזור בדיוק על אותו הסבר, רק בקול רם יותר</span></label> <label class="opt"><input type="radio" name="q19" value="ב" data-text="לפשט את ההסבר, להימנע ממונחים מקצועיים ולהיעזר בדוגמאות פשוטות מהיומיום"> <span class="letter">ב.</span> <span>לפשט את ההסבר, להימנע ממונחים מקצועיים ולהיעזר בדוגמאות פשוטות מהיומיום</span></label> <label class="opt"><input type="radio" name="q19" value="ג" data-text="לומר לו שזה מסובך מדי להסביר בטלפון"> <span class="letter">ג.</span> <span>לומר לו שזה מסובך מדי להסביר בטלפון</span></label> <label class="opt"><input type="radio" name="q19" value="ד" data-text="לשלוח לו קישור למאמר טכני ולסיים את השיחה"> <span class="letter">ד.</span> <span>לשלוח לו קישור למאמר טכני ולסיים את השיחה</span></label></div></div><div class="qcard" id="qcard-20"><div><span class="qnum">20</span><span class="qtext">מהי הגישה הנכונה כאשר נציג התמיכה אינו יודע את התשובה לבעיה של משתמש?</span></div><div class="options"><label class="opt"><input type="radio" name="q20" value="א" data-text="לנחש תשובה כדי לא להיראות לא מקצועי"> <span class="letter">א.</span> <span>לנחש תשובה כדי לא להיראות לא מקצועי</span></label> <label class="opt"><input type="radio" name="q20" value="ב" data-text="להודות שאינו בטוח, לבדוק מול גורם מקצועי נוסף או לתעד ולחזור למשתמש בהקדם"> <span class="letter">ב.</span> <span>להודות שאינו בטוח, לבדוק מול גורם מקצועי נוסף או לתעד ולחזור למשתמש בהקדם</span></label> <label class="opt"><input type="radio" name="q20" value="ג" data-text="להעביר את השיחה לנציג אחר ללא הסבר"> <span class="letter">ג.</span> <span>להעביר את השיחה לנציג אחר ללא הסבר</span></label> <label class="opt"><input type="radio" name="q20" value="ד" data-text="לומר למשתמש שהבעיה אינה ניתנת לפתרון"> <span class="letter">ד.</span> <span>לומר למשתמש שהבעיה אינה ניתנת לפתרון</span></label></div></div></div><div class="finish-zone"><button class="finish-btn" id="finishBtn">סיום המבחן</button><p class="finish-note">ניתן לסיים בכל שלב - גם אם לא נענו כל השאלות.</p></div></div><div class="modal-overlay" id="incompleteOverlay"><div class="modal"><h2>לא ענית על כל השאלות</h2><div class="warning-box">נותרו <strong id="missingCount">0</strong> שאלות ללא תשובה. ניתן לחזור למבחן ולהשלים אותן, או לסיים בכל זאת.</div><div class="modal-actions"><button class="btn btn-secondary" id="backToExamBtn">חזור למבחן</button> <button class="btn btn-primary" id="finishAnywayBtn">סיים בכל זאת</button></div></div></div><div class="modal-overlay" id="summaryOverlay"><div class="modal"><h2>המבחן הסתיים</h2><div class="summary-meta"><div><span>שם המועמד/ת:</span> <span id="summaryName">-</span></div><div><span>תאריך:</span> <span id="summaryDate">-</span></div><div><span>זמן כולל:</span> <span id="summaryTime">-</span></div></div><div class="score-banner" id="scoreBanner"><div><div class="score-num"><span id="scoreValue">0</span></div><div class="score-sub"><span id="scoreCorrect">0</span> תשובות נכונות מתוך 20</div></div><div class="score-verdict" id="scoreVerdict">עובר</div></div><div class="summary-list" id="summaryList"></div><div class="modal-close-row"><button class="btn btn-secondary" id="closeSummaryBtn">סגור</button></div></div></div>
+<script>
+(() => {
+  'use strict';
+  const TOTAL = 20;
+  let saving = false;
+  const RECOMMENDED_SECONDS = 25 * 60;
+  const startedAt = Date.now();
+  let finished = false;
+  let timerId = null;
+  const $ = id => document.getElementById(id);
+  const all = s => Array.from(document.querySelectorAll(s));
+  const pad = n => String(n).padStart(2, '0');
+  const formatTime = s => `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
+  const elapsed = () => Math.floor((Date.now() - startedAt) / 1000);
+
+  function setToday() {
+    const f = $('examDate');
+    if (f.value) return;
+    const d = new Date();
+    const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+    f.value = local.toISOString().slice(0, 10);
+  }
+  function updateTimer() {
+    if (finished) return;
+    const seconds = elapsed();
+    $('timeDisplay').textContent = formatTime(seconds);
+    const pct = Math.min(100, seconds / RECOMMENDED_SECONDS * 100);
+    $('timebarFill').style.width = `${pct}%`;
+    $('timebarFill').style.background = pct >= 100 ? 'var(--red)' : pct >= 80 ? 'var(--amber)' : '';
+  }
+  function countAnswered() {
+    let n = 0;
+    for (let i=1; i<=TOTAL; i++) if (document.querySelector(`input[name="q${i}"]:checked`)) n++;
+    return n;
+  }
+  function updateProgress(input) {
+    if (input) all(`input[name="${input.name}"]`).forEach(x => x.closest('.opt')?.classList.toggle('checked', x.checked));
+    const n = countAnswered();
+    $('answeredCount').textContent = n;
+    $('progressFill').style.width = `${n / TOTAL * 100}%`;
+    for (let i=1; i<=TOTAL; i++) $('qcard-'+i)?.classList.toggle('answered', !!document.querySelector(`input[name="q${i}"]:checked`));
+  }
+  function encodePayload(data) {
+    const bytes = new TextEncoder().encode(JSON.stringify(data));
+    let binary = '';
+    bytes.forEach(b => binary += String.fromCharCode(b));
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+  function ensureCandidateResult() {
+    const modal = $('summaryOverlay').querySelector('.modal');
+    modal.innerHTML = `
+      <h2>המבחן הסתיים</h2>
+      <p>התשובות נקלטו. לא ניתן לחזור למבחן או לשנות תשובות.</p>
+      <div class="summary-meta">
+        <div><span>שם המועמד/ת:</span> <span id="finalName"></span></div>
+        <div><span>תאריך:</span> <span id="finalDate"></span></div>
+        <div><span>זמן כולל:</span> <span id="finalTime"></span></div>
+      </div>
+      <div style="background:var(--teal-tint);padding:18px;border-radius:10px;text-align:center">
+        <div style="font-weight:700;color:var(--teal-dark);margin-bottom:8px">קוד תוצאה לשליחה למנהל המבחן</div>
+        <textarea id="resultCode" readonly dir="ltr" style="width:100%;height:115px;resize:none;padding:10px;border:1px solid var(--teal);border-radius:7px;font-family:Consolas,monospace;font-size:.78rem"></textarea>
+        <button type="button" class="btn btn-secondary" id="copyCodeBtn" style="margin-top:10px">העתק קוד</button>
+        <div id="copyStatus" style="font-size:.82rem;margin-top:6px;color:var(--teal-dark)"></div>
+      </div>`;
+  }
+  async function finishExam() {
+    if (finished) return;
+    const name = $('candidateName').value.trim();
+    if (!name) { alert('יש להזין שם מלא לפני סיום המבחן.'); $('candidateName').focus(); return; }
+    const answers = [];
+    for (let i=1; i<=TOTAL; i++) answers.push(document.querySelector(`input[name="q${i}"]:checked`)?.value || '-');
+    const data = {v:1,n:name,d:$('examDate').value,t:elapsed(),a:answers.join('')};
+    const code = 'HDEX1.' + encodePayload(data);
+    if (saving) return;
+    saving = true;
+    try { await window.examSave(data); }
+    catch (e) { saving = false; alert('שמירת המבחן נכשלה. נסה שוב. ' + (e.message || '')); return; }
+    finished = true;
+    clearInterval(timerId);
+    all('input').forEach(x => x.disabled = true);
+    $('finishBtn').disabled = true;
+    $('incompleteOverlay').classList.remove('open');
+    ensureCandidateResult();
+    $('finalName').textContent = name;
+    $('finalDate').textContent = data.d;
+    $('finalTime').textContent = formatTime(data.t);
+    $('resultCode').value = code;
+    $('copyCodeBtn').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(code); $('copyStatus').textContent='הקוד הועתק'; }
+      catch { $('resultCode').select(); document.execCommand('copy'); $('copyStatus').textContent='הקוד הועתק'; }
+    });
+    $('summaryOverlay').classList.add('open');
+    history.pushState({finished:true}, '', location.href);
+  }
+  function requestFinish() {
+    if (finished) return;
+    if (!$('candidateName').value.trim()) { alert('יש להזין שם מלא לפני סיום המבחן.'); $('candidateName').focus(); return; }
+    const missing = TOTAL - countAnswered();
+    if (missing) { $('missingCount').textContent=missing; $('incompleteOverlay').classList.add('open'); }
+    else finishExam();
+  }
+  all('input[type="radio"]').forEach(x => x.addEventListener('change', () => updateProgress(x)));
+  $('finishBtn').addEventListener('click', requestFinish);
+  $('backToExamBtn').addEventListener('click', () => $('incompleteOverlay').classList.remove('open'));
+  $('finishAnywayBtn').addEventListener('click', finishExam);
+  window.addEventListener('popstate', () => { if (finished) { history.pushState({finished:true},'',location.href); $('summaryOverlay').classList.add('open'); } });
+  window.addEventListener('beforeunload', e => { if (!finished && countAnswered()) { e.preventDefault(); e.returnValue=''; } });
+  setToday(); updateProgress(); updateTimer(); timerId=setInterval(updateTimer,1000);
+})();
+</script>
+
+<script>
+(function(){
+const cfg=window.EXAM_FIREBASE_CONFIG;
+const err=document.getElementById('gateError');
+if(!cfg || cfg.apiKey.includes('PASTE_')) {err.textContent='יש להגדיר apiKey בקובץ firebase-config.js';return;}
+firebase.initializeApp(cfg);
+const auth=firebase.auth(), db=firebase.firestore();
+let phone=null, user=null;
+function normalized(v){return v.replace(/[\s-]/g,'');}
+document.getElementById('enterExam').addEventListener('click',async()=>{
+  const v=normalized(document.getElementById('examPhone').value);
+  if(!/^05\d{8}$/.test(v)){err.textContent='יש להזין מספר נייד ישראלי תקין בן 10 ספרות';return;}
+  const btn=document.getElementById('enterExam');btn.disabled=true;err.textContent='מתחבר...';
+  try {const cred=await auth.signInAnonymously();user=cred.user;phone=v;
+    document.getElementById('examGate').remove();
+  } catch(e){err.textContent='שגיאת התחברות: '+e.message;btn.disabled=false;}
+});
+window.examSave=async(data)=>{
+ if(!phone || !user) throw Error('לא בוצעה כניסה');
+ await db.collection('results').doc(user.uid).set({phone,name:data.n,date:data.d,seconds:data.t,answers:data.a,createdAt:firebase.firestore.FieldValue.serverTimestamp(),ownerUid:user.uid});
+};
+})();
 </script></body></html>
